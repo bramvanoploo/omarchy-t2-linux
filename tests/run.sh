@@ -5,9 +5,9 @@
 # being valid JSON. Run: ./tests/run.sh
 set -uo pipefail
 
-# The setup flow runs this suite as root (sudo or pkexec); the helper refuses
-# user-config subcommands as root (assert_user_operation), so drop back to the
-# calling user before driving it.
+# If invoked with elevated privileges anyway, drop back to the calling user:
+# the suite reads and executes files from the user-writable checkout, and the
+# helper refuses user-config subcommands as root (assert_user_operation).
 target=""
 if (( EUID == 0 )); then
   target="${SUDO_USER:-}"

@@ -11,7 +11,9 @@ src=$(cd -- "$(dirname -- "$0")" && pwd)
 [[ -f "$src/system/90-omapple.rules" ]] || { echo "Missing $src/system/90-omapple.rules" >&2; exit 1; }
 [[ -f "$src/system/omapple-wake.service" ]] || { echo "Missing $src/system/omapple-wake.service" >&2; exit 1; }
 
-"$src/tests/run.sh"
+# Privileged setup installs system files only; it must not execute anything
+# from the user-writable checkout (marketplace review #15945). Run the test
+# suite yourself, unprivileged, before setting up: bash tests/run.sh
 
 # The helper imports omapple_kb from its own directory, so it has to be installed
 # next to it (/usr/local/libexec) as well as in the plugin directory.
