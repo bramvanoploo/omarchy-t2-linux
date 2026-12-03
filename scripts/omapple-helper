@@ -22,9 +22,7 @@ export -f python3 2>/dev/null || true
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/t2-linux"
 SETTINGS_FILE="$CONFIG_DIR/settings.json"
 SYSTEM_HELPER="/usr/local/libexec/omapple-helper"
-if [[ ! -x "$SYSTEM_HELPER" && -x "/usr/local/libexec/omarchy-t2-helper" ]]; then
-  SYSTEM_HELPER="/usr/local/libexec/omarchy-t2-helper"
-fi
+LEGACY_SYSTEM_HELPER="/usr/local/libexec/omarchy-t2-helper"
 
 assert_user_operation() {
   local op="${1:-User configuration or plugin operation}"
@@ -828,7 +826,7 @@ PYEOF
   fi
 
   local helper_installed=false
-  if [[ -x "$SYSTEM_HELPER" ]]; then
+  if resolve_verified_system_helper >/dev/null 2>&1; then
     helper_installed=true
   fi
 
@@ -966,10 +964,56 @@ json_escape() {
 # Privilege Execution Helper
 # ---------------------------------------------------------------------------
 
+verify_system_helper_path() {
+  local cand="$1"
+  local dir="/usr/local/libexec"
+
+  [[ -n "$cand" && -x "$cand" ]] || return 1
+
+  # Verify the install directory itself is root-owned and not group/world-writable.
+  [[ -d "$dir" && ! -L "$dir" ]] || return 1
+  local dir_uid dir_perm
+  dir_uid=$(stat -c %u "$dir" 2>/dev/null || true)
+  dir_perm=$(stat -c %a "$dir" 2>/dev/null || true)
+  [[ "$dir_uid" == "0" && "$dir_perm" =~ ^[0-7]{3,4}$ ]] || return 1
+  (( (8#${dir_perm} & 8#022) == 0 )) || return 1
+
+  # If candidate is a symlink (legacy compatibility link), the symlink itself must be root-owned.
+  if [[ -L "$cand" ]]; then
+    local link_uid
+    link_uid=$(stat -c %u "$cand" 2>/dev/null || true)
+    [[ "$link_uid" == "0" ]] || return 1
+  fi
+
+  local resolved
+  resolved=$(readlink -f -- "$cand" 2>/dev/null || true)
+  [[ -n "$resolved" && -f "$resolved" && -x "$resolved" ]] || return 1
+  [[ "$resolved" == "$SYSTEM_HELPER" || "$resolved" == "$LEGACY_SYSTEM_HELPER" ]] || return 1
+
+  local file_uid file_perm
+  file_uid=$(stat -c %u "$resolved" 2>/dev/null || true)
+  file_perm=$(stat -c %a "$resolved" 2>/dev/null || true)
+  [[ "$file_uid" == "0" && "$file_perm" =~ ^[0-7]{3,4}$ ]] || return 1
+  (( (8#${file_perm} & 8#022) == 0 )) || return 1
+
+  printf '%s\n' "$cand"
+}
+
+resolve_verified_system_helper() {
+  local cand
+  for cand in "$SYSTEM_HELPER" "$LEGACY_SYSTEM_HELPER"; do
+    if verify_system_helper_path "$cand"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 run_privileged() {
-  local target="$SCRIPT_DIR/omapple-helper"
-  if [[ -x "$SYSTEM_HELPER" ]]; then
-    target="$SYSTEM_HELPER"
+  local target
+  if ! target=$(resolve_verified_system_helper); then
+    echo "Error: Verified root-owned system helper is not installed. Run: sudo $PLUGIN_ROOT/setup-system" >&2
+    exit 1
   fi
 
   if (( EUID == 0 )); then

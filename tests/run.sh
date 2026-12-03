@@ -317,4 +317,22 @@ else
   ok "qmltestrunner not installed - skipped QML unit tests"
 fi
 
+# 15. teardown-system: syntax, privilege drop for per-user cleanup, no chown on user config.
+bash -n teardown-system \
+  && grep -qE 'runuser -u|sudo -u' teardown-system \
+  && ! grep -q 'chown ' teardown-system \
+  && ok "teardown-system drops privileges for per-user cleanup without chown" \
+  || bad "teardown-system privilege separation check failed"
+
+# 16. run_privileged never falls back to the user-writable checkout helper.
+printf '#!/bin/sh\necho "PKEXEC_ARG=$1" >&2\nexit 99\n' > "$sb/bin/pkexec"
+chmod +x "$sb/bin/pkexec"
+! grep -q 'target="\$SCRIPT_DIR/omapple-helper"' "$HELPER" \
+  && {
+    env HOME="$sb" XDG_CONFIG_HOME="$sb/.config" PATH="$sb/bin:$PATH" bash "$HELPER" set aspm powersave >/dev/null 2>"$tmp/priv.err" || true
+    ! grep -q "PKEXEC_ARG=.*/scripts/omapple-helper" "$tmp/priv.err"
+  } \
+  && ok "run_privileged never executes user-writable checkout via pkexec" \
+  || bad "run_privileged fell back to user-writable checkout"
+
 exit $fail
