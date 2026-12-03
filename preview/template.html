@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OmApple Preview Banner</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background-color: #121216;
+    background-image:
+      radial-gradient(ellipse 1300px 980px at 72% 52%, #26231d 0%, #17171b 54%, #101014 100%);
+    font-family: "Liberation Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #f2efe4;
+    position: relative;
+  }
+
+  /* Ambient background layers */
+  .bg-dots {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(216, 210, 171, 0.115) 1px, transparent 1px);
+    background-size: 28px 28px;
+    z-index: 0;
+  }
+  .bg-sheen {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      126deg,
+      rgba(216, 210, 171, 0) 16%,
+      rgba(216, 210, 171, 0.055) 43%,
+      rgba(255, 250, 232, 0.03) 48%,
+      rgba(216, 210, 171, 0) 68%
+    );
+    z-index: 0;
+  }
+  .glow {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .glow-tl {
+    width: 980px;
+    height: 980px;
+    left: -320px;
+    top: -330px;
+    background: radial-gradient(circle, rgba(216, 210, 171, 0.20) 0%, rgba(200, 161, 100, 0.06) 38%, rgba(216, 210, 171, 0) 66%);
+  }
+  .glow-stage {
+    width: 1240px;
+    height: 1040px;
+    left: 730px;
+    top: 20px;
+    background: radial-gradient(ellipse, rgba(216, 210, 171, 0.26) 0%, rgba(200, 161, 100, 0.11) 42%, rgba(216, 210, 171, 0) 70%);
+  }
+  .glow-steel {
+    width: 920px;
+    height: 780px;
+    right: -220px;
+    top: -210px;
+    background: radial-gradient(circle, rgba(78, 114, 132, 0.22) 0%, rgba(78, 114, 132, 0) 64%);
+  }
+  .glow-bl {
+    width: 780px;
+    height: 580px;
+    left: 440px;
+    bottom: -240px;
+    background: radial-gradient(circle, rgba(200, 161, 100, 0.11) 0%, rgba(200, 161, 100, 0) 66%);
+  }
+
+  /* Architectural separator between left editorial column and hardware showcase */
+  .stage-divider {
+    position: absolute;
+    left: 778px;
+    top: 52px;
+    width: 1px;
+    height: 976px;
+    background: linear-gradient(
+      180deg,
+      rgba(216, 210, 171, 0) 0%,
+      rgba(216, 210, 171, 0.24) 16%,
+      rgba(216, 210, 171, 0.18) 84%,
+      rgba(216, 210, 171, 0) 100%
+    );
+    z-index: 1;
+  }
+
+  /* Left editorial column */
+  .left {
+    position: absolute;
+    left: 56px;
+    top: 54px;
+    width: 696px;
+    z-index: 2;
+  }
+
+  .pills {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 15px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+  }
+  .pill-gold {
+    border: 1px solid rgba(216, 210, 171, 0.62);
+    color: #e4dec0;
+    background: rgba(216, 210, 171, 0.13);
+  }
+  .pill-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #d8d2ab;
+    box-shadow: 0 0 9px rgba(216, 210, 171, 0.9);
+  }
+  .pill-ver {
+    border: 1px solid rgba(211, 209, 198, 0.26);
+    color: #d6d3c7;
+    background: rgba(36, 36, 41, 0.78);
+    letter-spacing: 1px;
+  }
+
+  .head-row {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    margin-top: 32px;
+  }
+  .brand-tile {
+    width: 72px;
+    height: 72px;
+    flex-shrink: 0;
+    border-radius: 17px;
+    border: 1px solid rgba(216, 210, 171, 0.48);
+    background: linear-gradient(145deg, rgba(52, 50, 45, 0.94) 0%, rgba(25, 25, 29, 0.98) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 250, 232, 0.22),
+      0 12px 30px rgba(0, 0, 0, 0.48),
+      0 0 28px rgba(216, 210, 171, 0.14);
+    display: grid;
+    place-items: center;
+  }
+  h1 {
+    font-size: 60px;
+    font-weight: 700;
+    color: #f8f5eb;
+    letter-spacing: -1.3px;
+    line-height: 1;
+  }
+
+  .subtitle {
+    margin-top: 22px;
+    font-size: 16.4px;
+    line-height: 1.45;
+    letter-spacing: -0.1px;
+    color: #b7b3a6;
+    white-space: nowrap;
+  }
+  .subtitle strong {
+    color: #eae4c8;
+    font-weight: 600;
+  }
+
+  .section-bar {
+    margin-top: 34px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .section-bar span {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #9f9b8d;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .section-bar .rule {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(216, 210, 171, 0.36) 0%, rgba(216, 210, 171, 0.05) 100%);
+  }
+
+  /* 2x3 Bento Grid of Feature Cards */
+  .bento {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  .card {
+    position: relative;
+    overflow: hidden;
+    padding: 23px 22px 22px 22px;
+    border-radius: 14px;
+    border: 1px solid rgba(216, 210, 171, 0.20);
+    background: linear-gradient(158deg, rgba(41, 40, 44, 0.86) 0%, rgba(25, 25, 29, 0.91) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 250, 232, 0.09),
+      0 10px 26px rgba(0, 0, 0, 0.32);
+    display: flex;
+    flex-direction: column;
+    min-height: 204px;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    left: 22px;
+    top: 0;
+    width: 44px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: rgba(216, 210, 171, 0.50);
+  }
+  .card-featured {
+    border-color: rgba(216, 210, 171, 0.52);
+    background: linear-gradient(155deg, rgba(54, 51, 42, 0.90) 0%, rgba(28, 27, 30, 0.95) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(216, 210, 171, 0.28),
+      0 12px 30px rgba(0, 0, 0, 0.38),
+      0 0 28px rgba(216, 210, 171, 0.10);
+  }
+  .card-featured::before {
+    left: 0;
+    width: 100%;
+    height: 2px;
+    border-radius: 0;
+    background: linear-gradient(90deg, #d8d2ab 0%, rgba(216, 210, 171, 0.35) 55%, rgba(216, 210, 171, 0.08) 100%);
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .cicon {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    border: 1px solid rgba(216, 210, 171, 0.32);
+    background: rgba(216, 210, 171, 0.09);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .card-featured .cicon {
+    border-color: rgba(216, 210, 171, 0.58);
+    background: rgba(216, 210, 171, 0.18);
+  }
+  .tag-muted {
+    padding: 4px 9px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    background: rgba(216, 210, 171, 0.06);
+    border: 1px solid rgba(216, 210, 171, 0.16);
+    color: #a39f92;
+  }
+  .tag-new {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    background: rgba(216, 210, 171, 0.22);
+    border: 1px solid rgba(216, 210, 171, 0.60);
+    color: #f2ecd0;
+  }
+  .card h3 {
+    margin-top: 20px;
+    font-size: 20.5px;
+    font-weight: 700;
+    color: #f7f4e9;
+    letter-spacing: -0.25px;
+  }
+  .card p {
+    margin-top: 10px;
+    font-size: 15.5px;
+    line-height: 1.5;
+    color: #b4b0a5;
+  }
+
+  .footer {
+    position: absolute;
+    left: 56px;
+    bottom: 46px;
+    font-size: 14.5px;
+    color: #8c887c;
+    letter-spacing: 0.2px;
+    z-index: 2;
+  }
+
+  /* Right showcase: staggered floating panel cards at true aspect ratios */
+  /* panel_capture.png: 1936x1370 (ratio 1.4131) -> 855x605 (ratio 1.4132) */
+  .shot-battery {
+    position: absolute;
+    left: 804px;
+    top: 60px;
+    width: 855px;
+    height: 605px;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(216, 210, 171, 0.18),
+      0 0 64px rgba(216, 210, 171, 0.16),
+      0 28px 80px rgba(0, 0, 0, 0.80);
+    z-index: 2;
+  }
+  .shot-battery img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* keys_capture.png: 1936x1364 (ratio 1.4194) -> 836x589 (ratio 1.4194) */
+  .shot-keys {
+    position: absolute;
+    left: 1040px;
+    top: 431px;
+    width: 836px;
+    height: 589px;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(216, 210, 171, 0.28),
+      0 0 72px rgba(216, 210, 171, 0.19),
+      0 34px 96px rgba(0, 0, 0, 0.90),
+      0 10px 28px rgba(0, 0, 0, 0.72);
+    z-index: 4;
+  }
+  .shot-keys img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Editorial floating callout captions in the two diagonal pockets */
+  .shot-caption {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .cap-top-right {
+    left: 1682px;
+    top: 174px;
+    width: 194px;
+  }
+  .cap-bottom-left {
+    left: 804px;
+    top: 794px;
+    width: 212px;
+    align-items: flex-end;
+    text-align: right;
+  }
+  .cap-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    color: #d8d2ab;
+    text-transform: uppercase;
+  }
+  .cap-tick {
+    width: 22px;
+    height: 1px;
+    background: rgba(216, 210, 171, 0.75);
+  }
+  .cap-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f2eddc;
+  }
+  .cap-sub {
+    font-size: 14px;
+    line-height: 1.48;
+    color: #a8a497;
+  }
+</style>
+</head>
+<body>
+  <div class="bg-dots"></div>
+  <div class="bg-sheen"></div>
+  <div class="glow glow-tl"></div>
+  <div class="glow glow-stage"></div>
+  <div class="glow glow-steel"></div>
+  <div class="glow glow-bl"></div>
+  <div class="stage-divider"></div>
+
+  <div class="left">
+    <div class="pills">
+      <span class="pill pill-gold"><span class="pill-dot"></span>OMARCHY PLUGIN</span>
+      <span class="pill pill-ver">v{{VERSION}}</span>
+    </div>
+
+    <div class="head-row">
+      <div class="brand-tile">
+        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#d8d2ab" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 6.8c-1.8-1.4-4.7-1.1-6.1 1-1.7 2.5-1.2 6.9 1 10 1 1.4 2.1 2.5 3.4 2.5 1.1 0 1.5-.7 2.9-.7 1.3 0 1.7.7 2.9.7 1.3 0 2.3-1.2 3.2-2.6.8-1.2 1.2-2.4 1.3-2.5-2.6-1.1-3.1-4.8-.6-6.2-1.1-1.5-2.8-2.1-4.3-1.9-1.1.1-2.2.6-3.7-.3z"></path>
+          <path d="M12.2 6.2c.2-1.6 1.3-3 2.8-3.4.2 1.6-.9 3.1-2.8 3.4z"></path>
+        </svg>
+      </div>
+      <h1>OmApple</h1>
+    </div>
+
+    <div class="subtitle">
+      Mac hardware control panel for <strong>Omarchy Linux</strong> (Quickshell + Hyprland) on Apple T2 machines.
+    </div>
+
+    <div class="section-bar">
+      <span>Hardware &amp; Control Capabilities</span>
+      <div class="rule"></div>
+    </div>
+
+    <div class="bento">
+      <div class="card">
+        <div class="card-top">
+          <div class="cicon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8d2ab" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="7" width="17" height="10" rx="2"></rect>
+              <line x1="22" y1="10" x2="22" y2="14"></line>
+              <polyline points="11 9.5 9 12.2 12 12.2 10 14.8"></polyline>
+            </svg>
+          </div>
+          <span class="tag-muted">EPP &middot; ASPM</span>
+        </div>
+        <h3>Battery Intelligence</h3>
+        <p>Live health, discharge rate, and Intel EPP/ASPM power tuning.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <div class="cicon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8d2ab" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"></path>
+            </svg>
+          </div>
+          <span class="tag-muted">SUPER CHORDS</span>
+        </div>
+        <h3>Apple Keyboard Remap</h3>
+        <p>Super-chord shortcuts with live conflict detection and custom bindings.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <div class="cicon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8d2ab" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+              <line x1="3" y1="15" x2="21" y2="15"></line>
+              <line x1="12" y1="15" x2="12" y2="20"></line>
+              <polyline points="9 9 12 6.8 15 9"></polyline>
+            </svg>
+          </div>
+          <span class="tag-muted">3-FINGER</span>
+        </div>
+        <h3>MacBook Trackpad Feel</h3>
+        <p>Natural scroll, tap-to-click, and three-finger Hyprland gestures.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <div class="cicon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8d2ab" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"></path>
+              <line x1="16" y1="5" x2="19.5" y2="5"></line>
+              <line x1="19.5" y1="5" x2="16" y2="8.5"></line>
+              <line x1="16" y1="8.5" x2="19.5" y2="8.5"></line>
+            </svg>
+          </div>
+          <span class="tag-muted">T2 SUSPEND</span>
+        </div>
+        <h3>Sleep &amp; Hibernate</h3>
+        <p>Proper suspend states, lid actions, and hibernate on T2 hardware.</p>
+      </div>
+
+      <div class="card card-featured">
+        <div class="card-top">
+          <div class="cicon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8d2ab" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="6" width="20" height="12" rx="2.5"></rect>
+              <line x1="6" y1="10" x2="8" y2="10"></line>
+              <line x1="11" y1="10" x2="13" y2="10"></line>
+              <line x1="16" y1="10" x2="18" y2="10"></line>
+              <line x1="7" y1="14" x2="17" y2="14"></line>
+            </svg>
+          </div>
+          <span class="tag-new">NEW IN 1.4.0</span>
+        </div>
+        <h3>Keyboard + Accessibility</h3>
+        <p>Every switch, tab, and slider operable without a mouse.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <div class="cicon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8d2ab" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+            </svg>
+          </div>
+          <span class="tag-muted">ONE-CLICK</span>
+        </div>
+        <h3>Recommended Fixes</h3>
+        <p>One-click Limine, USB autosuspend, and SMM-driver setup.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">MIT License&nbsp;&nbsp;&bull;&nbsp;&nbsp;Built for Omarchy Linux with Quickshell &amp; Hyprland</div>
+
+  <!-- Live panel captures (true aspect ratios preserved) -->
+  <div class="shot-battery">
+    <img src="panel_capture.png" alt="OmApple Battery tab">
+  </div>
+
+  <div class="shot-caption cap-top-right">
+    <span class="cap-eyebrow"><span class="cap-tick"></span>01</span>
+    <span class="cap-title">Battery tab</span>
+    <span class="cap-sub">Telemetry, EPP profiles<br>&amp; power toggles</span>
+  </div>
+
+  <div class="shot-keys">
+    <img src="keys_capture.png" alt="OmApple Keybindings tab">
+  </div>
+
+  <div class="shot-caption cap-bottom-left">
+    <span class="cap-eyebrow">02<span class="cap-tick"></span></span>
+    <span class="cap-title">Keybindings tab</span>
+    <span class="cap-sub">CMD / CTRL remapping<br>&amp; custom shortcuts</span>
+  </div>
+</body>
+</html>
