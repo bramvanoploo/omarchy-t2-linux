@@ -12,6 +12,8 @@ Clicking the bar icon (``) opens a dedicated control panel with organized tab
 
 The panel organizes all hardware tunables and configurations into dedicated vertical tabs:
 
+Full keyboard operation: Tab moves focus (ringed), Space/Enter toggles switches, arrow keys plus Home/End drive sliders; focused controls scroll into view automatically.
+
 ### 1. Battery Life
 - **Live Battery Telemetry**: Real-time battery charge percentage, charging/discharging status, real-time power discharge rate in Watts, and battery health percentage with cycle count.
 - **CPU Energy Performance Preference (EPP)**: Set Intel CPU energy bias between `Power` (maximum battery life / throttles boost clocks), `Balanced` (recommended daily efficiency), `Responsive`, and `Performance`.

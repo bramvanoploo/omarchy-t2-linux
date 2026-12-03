@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "OmappleModel.js" as Model
 
@@ -57,8 +58,11 @@ BarWidget {
   readonly property string helper: pluginDir + "/scripts/omapple-helper"
   readonly property string pluginVersion: (root.status && root.status.version) ? String(root.status.version) : "1.3.0"
 
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color accent: Color.accent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color accent: Commons.Color.accent
+  // The shell's Commons color singleton always defines warning,
+  // so no `|| accent` fallback is needed.
+  readonly property color warning: Commons.Color.warning
   readonly property color dim: Qt.darker(foreground, 1.45)
   readonly property color hairline: Util.alpha(foreground, 0.12)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
@@ -1480,8 +1484,13 @@ BarWidget {
   }
 
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  // Vertical-bar contract: the qs.Ui BarWidget base injects vertical/barSize,
+  // and BarIconButton's implicit sizes already mirror barSize on the cross
+  // axis — pin the same values explicitly here rather than trust the button's
+  // internals on left/right bars. The panel is a centered overlay window, so
+  // nothing in this widget depends on root.fixedEdge.
+  implicitWidth: vertical ? barSize : button.implicitWidth
+  implicitHeight: vertical ? button.implicitHeight : barSize
 
   onActiveTabChanged: {
     if (root.tabs[root.activeTab] && root.tabs[root.activeTab].id === "plugins" && opened) {
@@ -1843,6 +1852,52 @@ BarWidget {
   }
 
   // --- Bar Icon Button ---
+  // Keyboard-capable variant of qs.Ui ToggleSwitch. The shell's own `Toggle`
+  // row owns keyboard/focus for labeled rows; this panel's cards keep custom
+  // layouts (sliders, badges beside the switch), so the switch takes on the
+  // same keys, focus ring (via hasCursor) and accessible role itself. Call
+  // sites pass the toggle action through `action` instead of onToggled.
+  component KbdSwitch: ToggleSwitch {
+    id: kbd
+    signal activated()
+    // Mouse is blocked by the limine overlay's MouseArea; Keys handlers sit
+    // on this item and would bypass it, so mirror the overlay's condition.
+    readonly property bool overlayBlocked: root.limineUpdating || limineProc.running
+    activeFocusOnTab: true
+    // Ring tracks activeFocus like qs.Ui Toggle's does: it stays up while the
+    // switch holds focus, keyboard or click alike.
+    hasCursor: activeFocus
+    Accessible.role: Accessible.CheckBox
+    onToggled: activated()
+    // isAutoRepeat guard: Space auto-repeats on Linux, and holding it would
+    // flip-flop the setting ~30x/s and end on an indeterminate value.
+    Keys.onSpacePressed: function(event) { if (!event.isAutoRepeat && !busy && !overlayBlocked) activated() }
+    Keys.onReturnPressed: function(event) { if (!event.isAutoRepeat && !busy && !overlayBlocked) activated() }
+    Keys.onEnterPressed: function(event) { if (!event.isAutoRepeat && !busy && !overlayBlocked) activated() }
+
+    // Flickable does not scroll to keyboard focus; bring ourselves into view.
+    onActiveFocusChanged: {
+      if (!activeFocus) return
+      let p = kbd.parent
+      while (p) {
+        if (typeof p.ensureVisible === "function") { // ListView
+          const pt = kbd.mapToItem(p.contentItem, 0, 0)
+          p.ensureVisible(pt.x, pt.y, kbd.width, kbd.height)
+          return
+        }
+        if (p.contentY !== undefined && p.contentHeight !== undefined) { // Flickable (no ensureVisible)
+          const pt = kbd.mapToItem(p.contentItem, 0, 0)
+          let y = p.contentY
+          if (pt.y < y) y = pt.y
+          else if (pt.y + kbd.height > y + p.height) y = pt.y + kbd.height - p.height
+          p.contentY = Math.max(0, Math.min(y, p.contentHeight - p.height))
+          return
+        }
+        p = p.parent
+      }
+    }
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
@@ -1878,6 +1933,18 @@ BarWidget {
       id: panelKeyCatcher
       anchors.fill: parent
       focus: true
+
+      // Enter fade; opacity-only so nothing re-layouts, and at rest opacity
+      // stays 1 (no subtree compositing) - only the 250 ms fade costs.
+      // shortcut: exit stays instant - PanelWindow flips `visible` with
+      // root.opened, so an exit fade would need delayed-unhide state.
+      OpacityAnimator {
+        target: panelKeyCatcher
+        from: 0; to: 1
+        duration: 250
+        easing.type: Easing.OutCubic
+        running: root.opened
+      }
 
       Keys.onPressed: function(event) {
         if (root.keyRecorderOpen) {
@@ -1961,8 +2028,8 @@ BarWidget {
           anchors.centerIn: parent
           width: Math.min(Style.space(968), parent.width - Style.space(48))
           height: Math.min(Style.space(682), parent.height - Style.space(48))
-          color: Color.popups.background
-          borderSpec: Border.flat(Color.accent, Style.normalBorderWidth)
+          color: Commons.Color.popups.background
+          borderSpec: Border.flat(Commons.Color.accent, Style.normalBorderWidth)
           radius: Style.cornerRadius
 
           // Click absorption so clicks inside card don't dismiss backdrop
@@ -1996,13 +2063,13 @@ BarWidget {
                     width: Style.space(38)
                     height: Style.space(38)
                     radius: Style.cornerRadius
-                    color: Util.alpha(Color.accent, 0.16)
+                    color: Util.alpha(Commons.Color.accent, 0.16)
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
                       anchors.centerIn: parent
                       text: ""
-                      color: Color.accent
+                      color: Commons.Color.accent
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.title
                     }
@@ -2365,7 +2432,7 @@ BarWidget {
                       width: parent.width
                       wrapMode: Text.WordWrap
                       text: "󰀪 System helper not installed. Run  sudo " + root.pluginDir + "/setup-system  once and these changes apply without a password prompt."
-                      color: Color.warning || root.accent
+                      color: root.warning
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                       font.letterSpacing: 0.8
@@ -2421,7 +2488,7 @@ BarWidget {
                         Text {
                           visible: root.lastNotice !== ""
                           text: root.lastNotice
-                          color: Color.accent
+                          color: Commons.Color.accent
                           font.family: root.fontFamily
                           font.pixelSize: Style.font.caption
                           anchors.verticalCenter: parent.verticalCenter
@@ -2484,8 +2551,8 @@ BarWidget {
                       BorderSurface {
                         width: parent.width
                         height: batRow.implicitHeight + Style.space(24)
-                        color: Util.alpha(Color.accent, 0.08)
-                        borderSpec: Border.flat(Util.alpha(Color.accent, 0.3), 1)
+                        color: Util.alpha(Commons.Color.accent, 0.08)
+                        borderSpec: Border.flat(Util.alpha(Commons.Color.accent, 0.3), 1)
                         radius: Style.cornerRadius
 
                         Row {
@@ -2503,7 +2570,7 @@ BarWidget {
                               spacing: Style.space(6)
                               Text {
                                 text: "󰁹"
-                                color: Color.accent
+                                color: Commons.Color.accent
                                 font.family: root.fontFamily
                                 font.pixelSize: Style.font.title
                               }
@@ -2687,13 +2754,14 @@ BarWidget {
                             }
                           }
 
-                          ToggleSwitch {
+                          KbdSwitch {
                             id: wifiSwitch
+                            Accessible.name: "Wi-Fi Power Management"
                             anchors.verticalCenter: parent.verticalCenter
                             checked: Boolean(root.status && root.status.wifiPowerSave)
                             accent: root.accent
                             foreground: checked ? root.accent : root.foreground
-                            onToggled: root.setOption("wifi_powersave", !(root.status && root.status.wifiPowerSave) ? "on" : "off")
+                            onActivated: root.setOption("wifi_powersave", !(root.status && root.status.wifiPowerSave) ? "on" : "off")
                           }
                         }
                       }
@@ -2781,13 +2849,14 @@ BarWidget {
                                     }
                                   }
 
-                                  ToggleSwitch {
+                                  KbdSwitch {
                                     id: ethDevSwitch
+                                    Accessible.name: modelData && modelData.device ? "Manage " + modelData.device : "Manage adapter"
                                     anchors.verticalCenter: parent.verticalCenter
                                     checked: Boolean(modelData && modelData.managed)
                                     accent: root.accent
                                     foreground: checked ? root.accent : root.foreground
-                                    onToggled: root.setOption("ethernet_managed", modelData.device + ":" + (!modelData.managed ? "yes" : "no"))
+                                    onActivated: root.setOption("ethernet_managed", modelData.device + ":" + (!modelData.managed ? "yes" : "no"))
                                   }
                                 }
                               }
@@ -2834,14 +2903,15 @@ BarWidget {
                             }
                           }
 
-                          ToggleSwitch {
+                          KbdSwitch {
                             id: pcieSwitch
+                            Accessible.name: "PCIe Ports Compatibility"
                             anchors.verticalCenter: parent.verticalCenter
                             checked: Boolean(root.status && root.status.pciePortsCompat)
                             accent: root.accent
                             foreground: checked ? root.accent : root.foreground
                             enabled: !root.limineUpdating
-                            onToggled: root.togglePciePortsCompat(!(root.status && root.status.pciePortsCompat))
+                            onActivated: root.togglePciePortsCompat(!(root.status && root.status.pciePortsCompat))
                           }
                         }
                       }
@@ -2879,13 +2949,14 @@ BarWidget {
                             }
                           }
 
-                          ToggleSwitch {
+                          KbdSwitch {
                             id: audioSwitch
+                            Accessible.name: "Audio Controller Power Save"
                             anchors.verticalCenter: parent.verticalCenter
                             checked: Boolean(root.status && root.status.audioPowerSave)
                             accent: root.accent
                             foreground: checked ? root.accent : root.foreground
-                            onToggled: root.setOption("audio_powersave", !(root.status && root.status.audioPowerSave) ? "true" : "false")
+                            onActivated: root.setOption("audio_powersave", !(root.status && root.status.audioPowerSave) ? "true" : "false")
                           }
                         }
                       }
@@ -2923,13 +2994,14 @@ BarWidget {
                             }
                           }
 
-                          ToggleSwitch {
+                          KbdSwitch {
                             id: usbSwitch
+                            Accessible.name: "USB Device Autosuspend"
                             anchors.verticalCenter: parent.verticalCenter
                             checked: Boolean(root.status && root.status.usbAutosuspend)
                             accent: root.accent
                             foreground: checked ? root.accent : root.foreground
-                            onToggled: root.setOption("usb_autosuspend", !(root.status && root.status.usbAutosuspend) ? "true" : "false")
+                            onActivated: root.setOption("usb_autosuspend", !(root.status && root.status.usbAutosuspend) ? "true" : "false")
                           }
                         }
                       }
@@ -3284,13 +3356,14 @@ BarWidget {
                             }
                           }
 
-                          ToggleSwitch {
+                          KbdSwitch {
                             id: wakeLidSwitch
+                            Accessible.name: "Wake on Lid Open (LID0)"
                             anchors.verticalCenter: parent.verticalCenter
                             checked: Boolean(root.status && root.status.wakeOnLid)
                             accent: root.accent
                             foreground: checked ? root.accent : root.foreground
-                            onToggled: root.setOption("wake_lid", !(root.status && root.status.wakeOnLid) ? "on" : "off")
+                            onActivated: root.setOption("wake_lid", !(root.status && root.status.wakeOnLid) ? "on" : "off")
                           }
                         }
                       }
@@ -3328,13 +3401,14 @@ BarWidget {
                             }
                           }
 
-                          ToggleSwitch {
+                          KbdSwitch {
                             id: wakeAcSwitch
+                            Accessible.name: "Wake on AC Charger Connect (ADP1)"
                             anchors.verticalCenter: parent.verticalCenter
                             checked: Boolean(root.status && root.status.wakeOnAc)
                             accent: root.accent
                             foreground: checked ? root.accent : root.foreground
-                            onToggled: root.setOption("wake_ac", !(root.status && root.status.wakeOnAc) ? "on" : "off")
+                            onActivated: root.setOption("wake_ac", !(root.status && root.status.wakeOnAc) ? "on" : "off")
                           }
                         }
                       }
@@ -3450,13 +3524,14 @@ BarWidget {
                             }
                           }
 
-                          ToggleSwitch {
+                          KbdSwitch {
                             id: tbSwitch
+                            Accessible.name: "Touch Bar Blanking on Sleep"
                             anchors.verticalCenter: parent.verticalCenter
                             checked: Boolean(root.status && root.status.touchbarBlank)
                             accent: root.accent
                             foreground: checked ? root.accent : root.foreground
-                            onToggled: root.setOption("touchbar_blank", !(root.status && root.status.touchbarBlank) ? "true" : "false")
+                            onActivated: root.setOption("touchbar_blank", !(root.status && root.status.touchbarBlank) ? "true" : "false")
                           }
                         }
                       }
@@ -3479,7 +3554,7 @@ BarWidget {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         text: "󰀪 Omarchy has not written its shortcut list yet, so system shortcuts and conflicts cannot be checked."
-                        color: Color.warning || root.accent
+                        color: root.warning
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.caption
                         font.letterSpacing: 0.8
@@ -4543,8 +4618,8 @@ BarWidget {
                         visible: root.activeConflicts.length > 0
                         width: parent.width
                         height: conflictingCol.implicitHeight + Style.space(28)
-                        color: Util.alpha(Color.warning || root.accent, 0.05)
-                        borderSpec: Border.flat(Util.alpha(Color.warning || root.accent, 0.4), 1)
+                        color: Util.alpha(root.warning, 0.05)
+                        borderSpec: Border.flat(Util.alpha(root.warning, 0.4), 1)
                         radius: Style.cornerRadius
 
                         Column {
@@ -4560,14 +4635,14 @@ BarWidget {
                             anchors.verticalCenter: undefined
                             Text {
                               text: "󰀪"
-                              color: Color.warning || root.accent
+                              color: root.warning
                               font.family: root.fontFamily
                               font.pixelSize: Style.font.caption
                               font.bold: true
                             }
                             Text {
                               text: "CONFLICTING SHORTCUTS"
-                              color: Color.warning || root.accent
+                              color: root.warning
                               font.family: root.fontFamily
                               font.pixelSize: Style.font.caption
                               font.bold: true
@@ -4595,7 +4670,7 @@ BarWidget {
                                   Text {
                                     id: cfIcon
                                     text: "󰀪"
-                                    color: Color.warning || root.accent
+                                    color: root.warning
                                     font.family: root.fontFamily
                                     font.pixelSize: Style.font.bodySmall
                                     anchors.verticalCenter: parent.verticalCenter
@@ -4613,7 +4688,7 @@ BarWidget {
 
                                   Text {
                                     text: modelData.action1 + " conflicts with " + modelData.action2
-                                    color: Color.warning || root.accent
+                                    color: root.warning
                                     font.family: root.fontFamily
                                     font.pixelSize: Style.font.caption
                                     anchors.verticalCenter: parent.verticalCenter
@@ -4638,7 +4713,7 @@ BarWidget {
                                     fontSize: Style.font.caption
                                     iconSize: Style.font.bodySmall
                                     height: Style.space(30)
-                                    accent: Color.warning || root.accent
+                                    accent: root.warning
                                     onClicked: root.triggerConflictResolution(modelData)
                                   }
 
@@ -4808,12 +4883,16 @@ BarWidget {
                               width: parent.width
                               height: Style.space(24)
                               bar: root.bar
+                              Accessible.name: "Pointer Tracking Speed"
+                              inputBlocked: root.limineUpdating || limineProc.running
                               minimum: 0
                               maximum: 100
                               step: 5
                               integer: true
                               value: Model.speedPercentFromSensitivity(root.status && root.status.trackpad ? root.status.trackpad.sensitivity : 0.0)
                               onReleased: function(v) {
+                                // Keyboard on the slider bypasses the limine overlay; mirror it.
+                                if (root.limineUpdating || limineProc.running) return
                                 root.setOption("trackpad_sensitivity", Model.sensitivityFromSpeedPercent(v))
                               }
                             }
@@ -4929,12 +5008,16 @@ BarWidget {
                               width: parent.width
                               height: Style.space(24)
                               bar: root.bar
+                              Accessible.name: "Scrolling Speed"
+                              inputBlocked: root.limineUpdating || limineProc.running
                               minimum: 10
                               maximum: 200
                               step: 5
                               integer: true
                               value: Math.round(((root.status && root.status.trackpad ? root.status.trackpad.scrollFactor : 1.0)) * 100)
                               onReleased: function(v) {
+                                // Keyboard on the slider bypasses the limine overlay; mirror it.
+                                if (root.limineUpdating || limineProc.running) return
                                 root.setOption("trackpad_scroll_factor", (v / 100.0).toFixed(2))
                               }
                             }
@@ -4972,13 +5055,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: natScrollSwitch
+                              Accessible.name: "Natural Scrolling"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.naturalScroll)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_natural_scroll", !(root.status && root.status.trackpad && root.status.trackpad.naturalScroll) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_natural_scroll", !(root.status && root.status.trackpad && root.status.trackpad.naturalScroll) ? "true" : "false")
                             }
                           }
                         }
@@ -5035,13 +5119,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: tapClickSwitch
+                              Accessible.name: "Tap to Click"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.tapToClick)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_tap_to_click", !(root.status && root.status.trackpad && root.status.trackpad.tapToClick) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_tap_to_click", !(root.status && root.status.trackpad && root.status.trackpad.tapToClick) ? "true" : "false")
                             }
                           }
 
@@ -5077,13 +5162,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: clickfingerSwitch
+                              Accessible.name: "Two-Finger Secondary Click"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.clickfingerBehavior)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_clickfinger_behavior", !(root.status && root.status.trackpad && root.status.trackpad.clickfingerBehavior) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_clickfinger_behavior", !(root.status && root.status.trackpad && root.status.trackpad.clickfingerBehavior) ? "true" : "false")
                             }
                           }
 
@@ -5119,13 +5205,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: drag3fgSwitch
+                              Accessible.name: "Three-Finger Drag"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.drag3fg > 0)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_drag_3fg", (root.status && root.status.trackpad && root.status.trackpad.drag3fg > 0) ? "0" : "1")
+                              onActivated: root.setOption("trackpad_drag_3fg", (root.status && root.status.trackpad && root.status.trackpad.drag3fg > 0) ? "0" : "1")
                             }
                           }
 
@@ -5161,13 +5248,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: tapDragSwitch
+                              Accessible.name: "Tap and Drag"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.tapAndDrag)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_tap_and_drag", !(root.status && root.status.trackpad && root.status.trackpad.tapAndDrag) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_tap_and_drag", !(root.status && root.status.trackpad && root.status.trackpad.tapAndDrag) ? "true" : "false")
                             }
                           }
 
@@ -5203,13 +5291,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: dragLockSwitch
+                              Accessible.name: "Tap Drag Lock"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.dragLock)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_drag_lock", !(root.status && root.status.trackpad && root.status.trackpad.dragLock) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_drag_lock", !(root.status && root.status.trackpad && root.status.trackpad.dragLock) ? "true" : "false")
                             }
                           }
 
@@ -5245,13 +5334,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: midEmulSwitch
+                              Accessible.name: "Middle Click Emulation"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.middleButtonEmulation)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_middle_button_emulation", !(root.status && root.status.trackpad && root.status.trackpad.middleButtonEmulation) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_middle_button_emulation", !(root.status && root.status.trackpad && root.status.trackpad.middleButtonEmulation) ? "true" : "false")
                             }
                           }
 
@@ -5287,13 +5377,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: swipeWorkspacesSwitch
+                              Accessible.name: "3-Finger Workspace Swiping"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.swipeWorkspaces)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_swipe_workspaces", !(root.status && root.status.trackpad && root.status.trackpad.swipeWorkspaces) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_swipe_workspaces", !(root.status && root.status.trackpad && root.status.trackpad.swipeWorkspaces) ? "true" : "false")
                             }
                           }
 
@@ -5407,13 +5498,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: dwtSwitch
+                              Accessible.name: "Disable While Typing (Palm Rejection)"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.disableWhileTyping)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_disable_while_typing", !(root.status && root.status.trackpad && root.status.trackpad.disableWhileTyping) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_disable_while_typing", !(root.status && root.status.trackpad && root.status.trackpad.disableWhileTyping) ? "true" : "false")
                             }
                           }
 
@@ -5449,13 +5541,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: leftHandSwitch
+                              Accessible.name: "Left-Handed Mode"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.leftHanded)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_left_handed", !(root.status && root.status.trackpad && root.status.trackpad.leftHanded) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_left_handed", !(root.status && root.status.trackpad && root.status.trackpad.leftHanded) ? "true" : "false")
                             }
                           }
 
@@ -5491,13 +5584,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: flipXSwitch
+                              Accessible.name: "Invert Horizontal Axis (Flip X)"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.flipX)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_flip_x", !(root.status && root.status.trackpad && root.status.trackpad.flipX) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_flip_x", !(root.status && root.status.trackpad && root.status.trackpad.flipX) ? "true" : "false")
                             }
                           }
 
@@ -5533,13 +5627,14 @@ BarWidget {
                               }
                             }
 
-                            ToggleSwitch {
+                            KbdSwitch {
                               id: flipYSwitch
+                              Accessible.name: "Invert Vertical Axis (Flip Y)"
                               anchors.verticalCenter: parent.verticalCenter
                               checked: Boolean(root.status && root.status.trackpad && root.status.trackpad.flipY)
                               accent: root.accent
                               foreground: checked ? root.accent : root.foreground
-                              onToggled: root.setOption("trackpad_flip_y", !(root.status && root.status.trackpad && root.status.trackpad.flipY) ? "true" : "false")
+                              onActivated: root.setOption("trackpad_flip_y", !(root.status && root.status.trackpad && root.status.trackpad.flipY) ? "true" : "false")
                             }
                           }
                         }
@@ -6199,8 +6294,8 @@ BarWidget {
                         width: parent.width
                         height: Style.space(40)
                         radius: Style.cornerRadius
-                        color: Util.alpha(Color.accent, 0.12)
-                        borderSpec: Border.flat(Color.accent, 1)
+                        color: Util.alpha(Commons.Color.accent, 0.12)
+                        borderSpec: Border.flat(Commons.Color.accent, 1)
 
                         Row {
                           anchors.fill: parent
@@ -6211,7 +6306,7 @@ BarWidget {
 
                           Text {
                             text: root.activePluginOpId !== "" ? "󰑐" : "󰄲"
-                            color: Color.accent
+                            color: Commons.Color.accent
                             font.family: root.fontFamily
                             font.pixelSize: Style.font.body
                           }
@@ -6260,7 +6355,7 @@ BarWidget {
                           Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: "󰑐"
-                            color: Color.accent
+                            color: Commons.Color.accent
                             font.family: root.fontFamily
                             font.pixelSize: Style.font.title
                           }
@@ -6317,7 +6412,7 @@ BarWidget {
                           height: implicitHeight
                           color: Util.alpha(root.foreground, 0.03)
                           borderSpec: modelData.updateAvailable
-                            ? Border.flat(Color.accent, 1)
+                            ? Border.flat(Commons.Color.accent, 1)
                             : (modelData.installed ? Border.flat(Util.alpha(root.foreground, 0.16), 1) : Border.none())
                           radius: Style.cornerRadius
 
@@ -6341,7 +6436,7 @@ BarWidget {
                                 height: Style.space(34)
                                 radius: Style.cornerRadius
                                 color: modelData.updateAvailable
-                                  ? Util.alpha(Color.accent, 0.2)
+                                  ? Util.alpha(Commons.Color.accent, 0.2)
                                   : (modelData.installed ? Util.alpha(root.foreground, 0.08) : Util.alpha(root.foreground, 0.04))
                                 anchors.verticalCenter: parent.verticalCenter
 
@@ -6349,7 +6444,7 @@ BarWidget {
                                   anchors.centerIn: parent
                                   text: modelData.name && modelData.name.length > 0 ? modelData.name.substring(0, 1).toUpperCase() : "󰏖"
                                   textFormat: Text.PlainText
-                                  color: modelData.updateAvailable ? Color.accent : (modelData.installed ? root.foreground : root.dim)
+                                  color: modelData.updateAvailable ? Commons.Color.accent : (modelData.installed ? root.foreground : root.dim)
                                   font.family: root.fontFamily
                                   font.pixelSize: Style.font.body
                                   font.bold: true
@@ -6377,7 +6472,7 @@ BarWidget {
                                   Text {
                                     text: "v" + modelData.version
                                     textFormat: Text.PlainText
-                                    color: Color.accent
+                                    color: Commons.Color.accent
                                     font.family: root.fontFamily
                                     font.pixelSize: Style.font.caption
                                     font.bold: true
@@ -6387,7 +6482,7 @@ BarWidget {
                                     visible: Boolean(modelData.rankLabel)
                                     text: modelData.rankLabel
                                     textFormat: Text.PlainText
-                                    color: Color.accent
+                                    color: Commons.Color.accent
                                     font.family: root.fontFamily
                                     font.pixelSize: Style.font.caption
                                     font.bold: true
@@ -6432,8 +6527,8 @@ BarWidget {
                                   height: Style.space(22)
                                   width: t2BadgeRow.implicitWidth + Style.space(12)
                                   radius: Style.cornerRadius
-                                  color: Util.alpha(Color.accent, 0.14)
-                                  border.color: Util.alpha(Color.accent, 0.5)
+                                  color: Util.alpha(Commons.Color.accent, 0.14)
+                                  border.color: Util.alpha(Commons.Color.accent, 0.5)
                                   border.width: 1
 
                                   Row {
@@ -6442,13 +6537,13 @@ BarWidget {
                                     spacing: Style.space(4)
                                     Text {
                                       text: ""
-                                      color: Color.accent
+                                      color: Commons.Color.accent
                                       font.family: root.fontFamily
                                       font.pixelSize: Style.font.caption
                                     }
                                     Text {
                                       text: "T2"
-                                      color: Color.accent
+                                      color: Commons.Color.accent
                                       font.family: root.fontFamily
                                       font.pixelSize: Style.font.caption
                                       font.bold: true
@@ -6462,15 +6557,15 @@ BarWidget {
                                   height: Style.space(22)
                                   width: updateBadgeText.implicitWidth + Style.space(12)
                                   radius: Style.cornerRadius
-                                  color: Util.alpha(Color.accent, 0.2)
-                                  border.color: Color.accent
+                                  color: Util.alpha(Commons.Color.accent, 0.2)
+                                  border.color: Commons.Color.accent
                                   border.width: 1
 
                                   Text {
                                     id: updateBadgeText
                                     anchors.centerIn: parent
                                     text: "󰚰 Update Available"
-                                    color: Color.accent
+                                    color: Commons.Color.accent
                                     font.family: root.fontFamily
                                     font.pixelSize: Style.font.caption
                                     font.bold: true
@@ -6497,8 +6592,9 @@ BarWidget {
                                 }
 
                                 // Toggle Switch to enable/disable plugin (for installed plugins)
-                                ToggleSwitch {
+                                KbdSwitch {
                                   id: cardToggleSwitch
+                                  Accessible.name: modelData && modelData.name ? "Toggle " + modelData.name : "Toggle plugin"
                                   visible: Boolean(modelData && modelData.installed)
                                   anchors.verticalCenter: parent.verticalCenter
                                   checked: Boolean(modelData && modelData.installed && modelData.enabled)
@@ -6506,7 +6602,7 @@ BarWidget {
                                   foreground: checked ? root.accent : root.foreground
                                   busy: pluginCard.isBusy
                                   enabled: !pluginCard.isBusy && root.activePluginOpId === ""
-                                  onToggled: root.togglePlugin(modelData.id, !modelData.enabled)
+                                  onActivated: root.togglePlugin(modelData.id, !modelData.enabled)
 
                                   PanelToolTip {
                                     visible: cardToggleSwitch.containsMouse
@@ -6606,11 +6702,21 @@ BarWidget {
           // Blocking overlay when limine-update is in progress
           Rectangle {
             id: limineBlockingOverlay
+            // Limine updates run long enough to need a time anchor; elapsed
+            // is shown after 5 s so a fast apply still reads as instant.
+            property int elapsed: 0
             visible: root.limineUpdating || limineProc.running
             anchors.fill: parent
             radius: Style.cornerRadius
             color: Qt.rgba(0, 0, 0, 0.85)
             z: 9999
+            Timer {
+              running: limineBlockingOverlay.visible
+              repeat: true
+              interval: 1000
+              onTriggered: limineBlockingOverlay.elapsed += 1
+              onRunningChanged: if (!running) limineBlockingOverlay.elapsed = 0
+            }
 
             // Block all mouse interaction with the panel
             MouseArea {
@@ -6644,7 +6750,9 @@ BarWidget {
 
               Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Applying System Changes"
+                text: limineBlockingOverlay.elapsed >= 5
+                  ? "Applying System Changes  \u2014  " + limineBlockingOverlay.elapsed + "s"
+                  : "Applying System Changes"
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.title
                 font.bold: true
@@ -6684,8 +6792,8 @@ BarWidget {
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(32), Style.space(660))
               height: Math.min(parent.height - Style.space(32), Style.space(480))
-              color: Color.popups.background
-              borderSpec: Border.flat(Color.accent, Style.normalBorderWidth)
+              color: Commons.Color.popups.background
+              borderSpec: Border.flat(Commons.Color.accent, Style.normalBorderWidth)
               radius: Style.cornerRadius
 
               Item {
@@ -6914,8 +7022,8 @@ BarWidget {
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(32), Style.space(660))
               height: Math.min(parent.height - Style.space(32), Style.space(620))
-              color: Color.popups.background
-              borderSpec: Border.flat(Color.accent, Style.normalBorderWidth)
+              color: Commons.Color.popups.background
+              borderSpec: Border.flat(Commons.Color.accent, Style.normalBorderWidth)
               radius: Style.cornerRadius
 
               Item {
@@ -7563,8 +7671,8 @@ BarWidget {
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(48), Style.space(500))
               height: rebootCol.implicitHeight + Style.space(48)
-              color: Color.popups.background
-              borderSpec: Border.flat(Color.accent, Style.normalBorderWidth)
+              color: Commons.Color.popups.background
+              borderSpec: Border.flat(Commons.Color.accent, Style.normalBorderWidth)
               radius: Style.cornerRadius
 
               Column {
@@ -7658,7 +7766,7 @@ BarWidget {
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(48), Style.space(520))
               height: speakerCalCol.implicitHeight + Style.space(48)
-              color: Color.popups.background
+              color: Commons.Color.popups.background
               borderSpec: Border.flat(root.accent, Style.normalBorderWidth)
               radius: Style.cornerRadius
 
@@ -7776,7 +7884,7 @@ BarWidget {
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(32), Style.space(540))
               height: conflictDialogCol.implicitHeight + Style.space(48)
-              color: Color.popups.background
+              color: Commons.Color.popups.background
               borderSpec: Border.flat(root.accent, Style.normalBorderWidth)
               radius: Style.cornerRadius
 
@@ -7988,8 +8096,8 @@ BarWidget {
               anchors.centerIn: parent
               width: Math.min(parent.width - Style.space(32), Style.space(560))
               height: keyRecorderCol.implicitHeight + Style.space(48)
-              color: Color.popups.background
-              borderSpec: Border.flat(root.keyRecorderConflict ? (Color.warning || root.accent) : root.accent, Style.normalBorderWidth)
+              color: Commons.Color.popups.background
+              borderSpec: Border.flat(root.keyRecorderConflict ? (root.warning) : root.accent, Style.normalBorderWidth)
               radius: Style.cornerRadius
 
               Column {
@@ -8009,7 +8117,7 @@ BarWidget {
                     text: root.keyRecorderConflict ? "󰀪" : "󰌌"
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.title * 1.5
-                    color: root.keyRecorderConflict ? (Color.warning || root.accent) : root.accent
+                    color: root.keyRecorderConflict ? (root.warning) : root.accent
                     anchors.verticalCenter: parent.verticalCenter
                   }
 
@@ -8043,8 +8151,8 @@ BarWidget {
                   BorderSurface {
                     width: parent.width
                     height: conflictWarningCol.implicitHeight + Style.space(24)
-                    color: Util.alpha(Color.warning || root.accent, 0.08)
-                    borderSpec: Border.flat(Util.alpha(Color.warning || root.accent, 0.35), 1)
+                    color: Util.alpha(root.warning, 0.08)
+                    borderSpec: Border.flat(Util.alpha(root.warning, 0.35), 1)
                     radius: Style.cornerRadius
 
                     Column {
