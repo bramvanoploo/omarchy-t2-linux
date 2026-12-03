@@ -1,0 +1,32 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  suite:
+    runs-on: ubuntu-24.04
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+
+      # tests/run.sh is the whole pipeline: bash/python syntax, polkit+QML
+      # subcommand dispatch, chord-normaliser agreement, helper guards,
+      # qmllint, and the qmltestrunner suites for OmappleModel + OmappleSlider.
+      # Its QML sections skip themselves when the tools are missing; installing
+      # Qt here makes the CI run the full set. node and python3 are preinstalled
+      # on GitHub runners.
+      - name: Install Qt Quick Test tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-declarative-dev-tools \
+            qml6-module-qtquick qml6-module-qtquick-window qml6-module-qttest
+          # Noble ships these binaries in /usr/lib/qt6/bin, which is not on PATH.
+          echo /usr/lib/qt6/bin >> "$GITHUB_PATH"
+
+      - name: Run test suite
+        run: bash tests/run.sh

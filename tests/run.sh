@@ -96,11 +96,16 @@ PYEOF
 )
 [[ -z "$shape" ]] && ok "status payload shape" || bad "status payload: $shape"
 
-# 5. QML still compiles (warnings are pre-existing; errors are not).
+# 5. QML still compiles (warnings are pre-existing; errors are not), and no
+# bare Color reference is in the sources: Qt 6.12's QtQuick.Color shadows the
+# qs.Commons Color singleton, and qmllint does not flag an unqualified one.
+# The [^...] class in front of "Color" already skips Commons.Color. uses.
 if command -v qmllint >/dev/null 2>&1; then
   errors=$(qmllint BarWidget.qml 2>&1 | grep -c '^Error')
   [[ "$errors" == "0" ]] && ok "qmllint: no errors" || bad "qmllint reported $errors errors"
 fi
+grep -nE '(^|[^[:alnum:]_.])Color\.' *.qml \
+  && bad "bare Color reference (use Commons.Color)" || ok "no bare Color reference"
 
 # 6. The shared module: one chord normaliser in the repo, records lines without
 # an arrow are skipped, and a corrupt settings.json never reads back as {}.
@@ -255,5 +260,61 @@ env HOME="$sb" XDG_CONFIG_HOME="$sb/.config" PATH="$sb/bin:$PATH" bash "$HELPER"
   && ! grep -q 'hl.gesture' "$sb/.config/hypr/t2-trackpad.lua" \
   && ok "apply_trackpad config generation and 3fg mutual exclusion" \
   || bad "apply_trackpad failed or missed mutual exclusion"
+
+# 14. QML unit tests (tests/tst_*.qml: OmappleModel, OmappleSlider), offscreen.
+# The real qs.Commons/qs.Ui singletons are linktarget modules compiled into the
+# quickshell binary (no plugin .so), so qmltestrunner cannot load them; generate
+# minimal stubs of just the symbols OmappleSlider.qml references.
+qmlrunner=$(command -v qmltestrunner || true)
+[[ -x "$qmlrunner" ]] || qmlrunner=/usr/lib/qt6/bin/qmltestrunner
+if [[ -x "$qmlrunner" ]]; then
+  stubs="$tmp/qs-stubs"
+  mkdir -p "$stubs/qs/Commons" "$stubs/qs/Ui"
+  cat >"$stubs/qs/Commons/qmldir" <<'EOF'
+module qs.Commons
+singleton Border 1.0 Border.qml
+singleton Color 1.0 Color.qml
+singleton Style 1.0 Style.qml
+EOF
+  cat >"$stubs/qs/Commons/Style.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  readonly property QtObject spacing: QtObject {
+    property real controlHeight: 34
+    property real md: 8
+  }
+  function space(n) { return n }
+  function selectedFillFor(foreground, accent) { return accent }
+}
+EOF
+  cat >"$stubs/qs/Commons/Color.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  property color accent: "#60a5fa"
+  property color foreground: "#e5e7eb"
+  property color background: "#101315"
+}
+EOF
+  cat >"$stubs/qs/Commons/Border.qml" <<'EOF'
+pragma Singleton
+import QtQuick
+QtObject {
+  function flat(color, width) { return { color: color, width: width } }
+}
+EOF
+  printf 'module qs.Ui\nBorderSurface 1.0 BorderSurface.qml\n' >"$stubs/qs/Ui/qmldir"
+  printf 'import QtQuick\nRectangle {\n  property var borderSpec\n}\n' >"$stubs/qs/Ui/BorderSurface.qml"
+  if QT_QPA_PLATFORM=offscreen "$qmlrunner" -input tests -import "$stubs" >"$tmp/qmltest.out" 2>&1 \
+    && grep -q ', 0 failed' "$tmp/qmltest.out"; then
+    ok "qmltestrunner OmappleModel + OmappleSlider (offscreen, stubbed qs modules)"
+  else
+    bad "qmltestrunner QML unit tests failed"
+    sed 's/^/    /' "$tmp/qmltest.out"
+  fi
+else
+  ok "qmltestrunner not installed - skipped QML unit tests"
+fi
 
 exit $fail

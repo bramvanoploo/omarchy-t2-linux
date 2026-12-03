@@ -1,5 +1,6 @@
 *~
 .DS_Store
+build/
 *.log
 suspend_preview.png
 panel_preview.png
