@@ -39,30 +39,46 @@ systemctl try-restart polkit.service polkitd.service >/dev/null 2>&1 || true
 systemctl kill -s HUP systemd-logind 2>/dev/null || true
 systemctl try-restart NetworkManager.service >/dev/null 2>&1 || true
 
-# --- the invoking user's Hyprland edits ---
+# --- the invoking user's Hyprland edits (run as that user, never as root) ---
 user="${SUDO_USER:-}"
 if [[ -n "$user" && "$user" != "root" ]]; then
-  user_home=$(getent passwd "$user" | cut -d: -f6)
-  hypr="$user_home/.config/hypr"
-  # The marker block is the one scripts/omapple-helper writes into bindings.lua.
-  [[ -f "$hypr/bindings.lua" && ! -L "$hypr/bindings.lua" ]] &&
-    sed -i '/-- BEGIN omarchy-t2-linux keybindings/,/-- END omarchy-t2-linux keybindings/d' "$hypr/bindings.lua"
-  [[ -f "$hypr/hyprland.lua" && ! -L "$hypr/hyprland.lua" ]] && sed -i "/require([\"']hypr\.t2-trackpad[\"'])/d" "$hypr/hyprland.lua"
-  [[ -f "$hypr/t2-trackpad.lua" && ! -L "$hypr/t2-trackpad.lua" ]] && rm -f "$hypr/t2-trackpad.lua"
-  # Only uncomment the gesture line the trackpad page commented out (it carries
-  # the "managed by t2-trackpad" marker).
-  [[ -f "$hypr/input.lua" && ! -L "$hypr/input.lua" ]] && sed -i \
-    's|^\([ \t]*\)-- hl\.gesture({ fingers = 3, direction = "horizontal", action = "workspace" }) -- managed by t2-trackpad|\1hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })|' \
-    "$hypr/input.lua"
-  rm -rf "$user_home/.config/omarchy/t2-linux"
-  # sed -i runs as root here, so the rewritten config files would be left owned
-  # by root; hand them back to the user.
   user_uid=$(id -u "$user" 2>/dev/null || true)
-  user_gid=$(id -g "$user" 2>/dev/null || true)
-  if [[ -n "$user_uid" && -n "$user_gid" ]]; then
-    chown "$user_uid:$user_gid" "$hypr/bindings.lua" "$hypr/hyprland.lua" "$hypr/input.lua" 2>/dev/null || true
+  user_home=$(getent passwd "$user" | cut -d: -f6)
+  if [[ -n "$user_uid" && "$user_uid" != "0" && -n "$user_home" && -d "$user_home" ]]; then
+    user_cleanup_script='
+      set -uo pipefail
+      user_home="$1"
+      hypr="$user_home/.config/hypr"
+      if [[ -d "$hypr" && ! -L "$hypr" ]]; then
+        # The marker block is the one scripts/omapple-helper writes into bindings.lua.
+        if [[ -f "$hypr/bindings.lua" && ! -L "$hypr/bindings.lua" ]]; then
+          sed -i "/-- BEGIN omarchy-t2-linux keybindings/,/-- END omarchy-t2-linux keybindings/d" "$hypr/bindings.lua"
+        fi
+        if [[ -f "$hypr/hyprland.lua" && ! -L "$hypr/hyprland.lua" ]]; then
+          sed -i "/require([\"'\'']hypr\.t2-trackpad[\"'\''])/d" "$hypr/hyprland.lua"
+        fi
+        if [[ -f "$hypr/t2-trackpad.lua" && ! -L "$hypr/t2-trackpad.lua" ]]; then
+          rm -f "$hypr/t2-trackpad.lua"
+        fi
+        # Only uncomment the gesture line the trackpad page commented out (it carries
+        # the "managed by t2-trackpad" marker).
+        if [[ -f "$hypr/input.lua" && ! -L "$hypr/input.lua" ]]; then
+          sed -i \
+            "s|^\([ \t]*\)-- hl\.gesture({ fingers = 3, direction = \"horizontal\", action = \"workspace\" }) -- managed by t2-trackpad|\1hl.gesture({ fingers = 3, direction = \"horizontal\", action = \"workspace\" })|" \
+            "$hypr/input.lua"
+        fi
+      fi
+      if [[ -e "$user_home/.config/omarchy/t2-linux" && ! -L "$user_home/.config/omarchy/t2-linux" ]]; then
+        rm -rf "$user_home/.config/omarchy/t2-linux"
+      fi
+    '
+    if command -v runuser >/dev/null 2>&1; then
+      (cd / && runuser -u "$user" -- bash -c "$user_cleanup_script" _ "$user_home")
+    else
+      (cd / && sudo -u "$user" -- bash -c "$user_cleanup_script" _ "$user_home")
+    fi
+    echo "✓ Removed the plugin's Hyprland edits and settings for $user."
   fi
-  echo "✓ Removed the plugin's Hyprland edits and settings for $user."
 fi
 
 echo "✓ Removed omapple helpers, polkit rules, wake unit and system drop-ins."
